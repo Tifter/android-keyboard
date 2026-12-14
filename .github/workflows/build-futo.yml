@@ -1,0 +1,56 @@
+name: Build FUTO Nordic
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Fetch latest FUTO source
+        uses: actions/checkout@v4
+        with:
+          repository: futo-org/android-keyboard
+          ref: master
+          fetch-depth: 0
+          submodules: recursive
+          lfs: true
+
+      - name: Apply Nordic patch
+        run: |
+          git config user.name "Nordic Build"
+          git config user.email "build@localhost"
+          git fetch https://github.com/Tifter/android-keyboard.git fix/nordic-base-chars-scoring
+          git cherry-pick 0b542802c44bc35646b419e786832b867b12c625
+
+      - name: Fetch submodule assets
+        run: |
+          git submodule foreach --recursive 'git lfs pull'
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        run: |
+          sdkmanager "platforms;android-35" "ndk;28.2.13676358"
+
+      - name: Build APK
+        run: |
+          chmod +x gradlew
+          export VERSION_CODE=$(git rev-list --first-parent --count HEAD)
+          export VERSION_NAME=$(git describe --tags --always)
+          ./gradlew assembleUnstableDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: FUTO-Nordic
+          path: build/outputs/apk/unstable/debug/*.apk
+          if-no-files-found: error
